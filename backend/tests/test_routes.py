@@ -1,6 +1,5 @@
 import os
 import sys
-import json
 import pytest
 from unittest.mock import patch
 from fastapi.testclient import TestClient
@@ -71,7 +70,7 @@ def test_analyze_creates_session_context(test_image):
         with open(test_image, "rb") as f:
             response = client.post(
                 f"/api/sessions/{sid}/analyze",
-                files={"image": ("test.png", f, "image/png")},
+                files={"original_image": ("test.png", f, "image/png")},
             )
 
     assert response.status_code == 200
@@ -88,7 +87,7 @@ def test_refine_returns_refined_prompt(test_image):
         with open(test_image, "rb") as f:
             client.post(
                 f"/api/sessions/{sid}/analyze",
-                files={"image": ("test.png", f, "image/png")},
+                files={"original_image": ("test.png", f, "image/png")},
             )
 
     with patch("main.refine_prompt", return_value={
@@ -114,23 +113,21 @@ def test_generate_creates_iteration(test_image, test_mask):
         with open(test_image, "rb") as f:
             client.post(
                 f"/api/sessions/{sid}/analyze",
-                files={"image": ("test.png", f, "image/png")},
+                files={"original_image": ("test.png", f, "image/png")},
             )
 
     fake_result = test_image
-    with patch("main.inpainting_generate", return_value=fake_result), \
-         patch("main.evaluate", return_value={
-             "quality_score": 8.0, "aesthetic_score": 7.5, "feedback": "Looks good."
-         }):
+    with patch("main.inpainting_generate", return_value=fake_result):
         with open(test_mask, "rb") as f:
             response = client.post(
                 f"/api/sessions/{sid}/generate",
-                data={"prompt": "add a sunset"},
-                files={"mask": ("mask.png", f, "image/png")},
+                data={"refined_prompt": "a vivid sunset", "user_prompt": "add a sunset"},
+                files={"mask_image": ("mask.png", f, "image/png")},
             )
 
     assert response.status_code == 200
     data = response.json()
     assert "iteration_id" in data
-    assert data["quality_score"] == 8.0
-    assert data["aesthetic_score"] == 7.5
+    assert data["refined_prompt"] == "a vivid sunset"
+    assert data["quality_score"] is None
+    assert data["aesthetic_score"] is None

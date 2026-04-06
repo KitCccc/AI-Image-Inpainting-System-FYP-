@@ -1,7 +1,5 @@
-import io
 import json
 import os
-import uuid
 from datetime import datetime
 
 from fastapi import FastAPI, Depends, HTTPException, UploadFile, File, Form
@@ -34,6 +32,17 @@ def on_startup():
     init_db()
 
 
+def _image_url(path):
+    if not path:
+        return None
+    try:
+        rel = os.path.relpath(path, UPLOAD_DIR).replace(os.sep, '/')
+        return f"/uploads/{rel}"
+    except ValueError:
+        # Path on a different drive (Windows); return raw path
+        return path
+
+
 # ---------------------------------------------------------------------------
 # Session routes
 # ---------------------------------------------------------------------------
@@ -54,10 +63,7 @@ def list_sessions(db: DBSession = Depends(get_db)):
         {
             "session_id": s.id,
             "created_at": s.created_at.isoformat(),
-            "original_image_url": (
-                f"/uploads/{os.path.relpath(s.original_image_path, UPLOAD_DIR).replace(os.sep, '/')}"
-                if s.original_image_path else None
-            ),
+            "original_image_url": _image_url(s.original_image_path),
         }
         for s in sessions
     ]
@@ -69,19 +75,14 @@ def get_history(session_id: str, db: DBSession = Depends(get_db)):
     if not session:
         raise HTTPException(status_code=404, detail="Session not found")
 
-    def image_url(path):
-        if not path:
-            return None
-        return f"/uploads/{os.path.relpath(path, UPLOAD_DIR).replace(os.sep, '/')}"
-
     return [
         {
             "iteration_id": it.id,
             "created_at": it.created_at.isoformat(),
             "user_prompt": it.user_prompt,
             "refined_prompt": it.refined_prompt,
-            "suggestions": it.suggestions,
-            "result_image_url": image_url(it.result_image_path),
+            "suggestions": json.loads(it.suggestions) if it.suggestions else [],
+            "result_image_url": _image_url(it.result_image_path),
             "quality_score": it.quality_score,
             "aesthetic_score": it.aesthetic_score,
             "evaluation_feedback": it.evaluation_feedback,
@@ -97,28 +98,30 @@ def get_history(session_id: str, db: DBSession = Depends(get_db)):
 @app.post("/api/sessions/{session_id}/analyze")
 async def analyze(
     session_id: str,
-    image: UploadFile = File(...),
+    original_image: UploadFile = File(...),
     db: DBSession = Depends(get_db),
 ):
     session = db.query(Session).filter(Session.id == session_id).first()
     if not session:
         raise HTTPException(status_code=404, detail="Session not found")
 
-    # Save uploaded image
+    if not original_image.content_type.startswith("image/"):
+        raise HTTPException(status_code=400, detail="File must be an image")
+
+    contents = await original_image.read()
+    if len(contents) > 10 * 1024 * 1024:
+        raise HTTPException(status_code=400, detail="Image exceeds 10MB limit")
+
     session_dir = os.path.join(UPLOAD_DIR, session_id)
     os.makedirs(session_dir, exist_ok=True)
     image_path = os.path.join(session_dir, "original.png")
-    contents = await image.read()
     with open(image_path, "wb") as f:
         f.write(contents)
 
-    # Update session record
     session.original_image_path = image_path
     db.commit()
 
-    # Analyze
     context = analyze_image(image_path)
-
     return {"session_id": session_id, "context": context}
 
 
@@ -134,8 +137,8 @@ def refine(
     db: DBSession = Depends(get_db),
 ):
     session = db.query(Session).filter(Session.id == session_id).first()
-    if not session:
-        raise HTTPException(status_code=404, detail="Session not found")
+    if not session or not session.original_image_path:
+        raise HTTPException(status_code=404, detail="Session not found or image not uploaded")
 
     result = refine_prompt(
         session.original_image_path,
@@ -151,26 +154,26 @@ def refine(
 @app.post("/api/sessions/{session_id}/generate")
 async def generate(
     session_id: str,
-    prompt: str = Form(...),
-    mask: UploadFile = File(...),
+    refined_prompt: str = Form(...),
+    user_prompt: str = Form(...),
+    context: str = Form(""),
+    mask_image: UploadFile = File(...),
     reference_image: UploadFile = File(None),
     db: DBSession = Depends(get_db),
 ):
     session = db.query(Session).filter(Session.id == session_id).first()
-    if not session:
-        raise HTTPException(status_code=404, detail="Session not found")
+    if not session or not session.original_image_path:
+        raise HTTPException(status_code=404, detail="Session not found or image not uploaded")
 
     session_dir = os.path.join(UPLOAD_DIR, session_id)
     os.makedirs(session_dir, exist_ok=True)
     timestamp = datetime.utcnow().strftime("%Y%m%d%H%M%S%f")
 
-    # Save mask
-    mask_contents = await mask.read()
+    mask_contents = await mask_image.read()
     mask_path = os.path.join(session_dir, f"mask_{timestamp}.png")
     with open(mask_path, "wb") as f:
         f.write(mask_contents)
 
-    # Save reference image if provided
     reference_image_path = None
     if reference_image is not None:
         ref_contents = await reference_image.read()
@@ -179,34 +182,25 @@ async def generate(
             with open(reference_image_path, "wb") as f:
                 f.write(ref_contents)
 
-    # Run inpainting
     result_path = inpainting_generate(
         session.original_image_path,
         mask_path,
-        prompt,
+        refined_prompt,
         reference_image_path,
         session_dir,
     )
 
-    # Run evaluation
-    eval_result = evaluate(
-        session.original_image_path,
-        result_path,
-        prompt,
-    )
-
-    # Persist iteration
     iteration = Iteration(
         session_id=session_id,
-        user_prompt=prompt,
-        refined_prompt=prompt,
-        suggestions=json.dumps([]),
+        user_prompt=user_prompt,
+        refined_prompt=refined_prompt,
+        suggestions=context,
         mask_image_path=mask_path,
         reference_image_path=reference_image_path,
         result_image_path=result_path,
-        quality_score=eval_result.get("quality_score"),
-        aesthetic_score=eval_result.get("aesthetic_score"),
-        evaluation_feedback=eval_result.get("feedback"),
+        quality_score=None,
+        aesthetic_score=None,
+        evaluation_feedback=None,
     )
     db.add(iteration)
     db.commit()
@@ -218,10 +212,8 @@ async def generate(
         "created_at": iteration.created_at.isoformat(),
         "user_prompt": iteration.user_prompt,
         "refined_prompt": iteration.refined_prompt,
-        "suggestions": json.loads(iteration.suggestions) if iteration.suggestions else [],
-        "mask_image_path": iteration.mask_image_path,
-        "reference_image_path": iteration.reference_image_path,
-        "result_image_path": iteration.result_image_path,
+        "suggestions": iteration.suggestions,
+        "result_image_url": _image_url(result_path),
         "quality_score": iteration.quality_score,
         "aesthetic_score": iteration.aesthetic_score,
         "evaluation_feedback": iteration.evaluation_feedback,
