@@ -2,7 +2,6 @@ import os
 import sys
 
 # Set dummy API keys BEFORE any backend imports (config.py reads env at import time)
-os.environ.setdefault("OPENAI_API_KEY", "test-openai-key")
 os.environ.setdefault("POE_API_KEY", "test-poe-key")
 
 # Make backend/ importable

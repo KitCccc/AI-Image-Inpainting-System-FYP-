@@ -2,9 +2,9 @@ import base64
 import json
 import openai
 
-from config import OPENAI_API_KEY
+from config import POE_API_KEY
 
-openai_client = openai.OpenAI(api_key=OPENAI_API_KEY)
+poe_client = openai.OpenAI(api_key=POE_API_KEY, base_url="https://api.poe.com/v1")
 
 
 def _encode_image(image_path: str) -> str:
@@ -14,14 +14,10 @@ def _encode_image(image_path: str) -> str:
 
 
 def evaluate(original_image_path: str, result_image_path: str, prompt: str) -> dict:
-    """Score the inpainting result with GPT-4o.
+    """Score the inpainting result with GPT-4o via Poe.
 
     Returns: {"quality_score": float|None, "aesthetic_score": float|None, "feedback": str}
     """
-    system = (
-        "You are an expert image quality evaluator. "
-        "Return ONLY a JSON object — no markdown, no explanation."
-    )
     user_text = (
         f"The inpainting prompt was: \"{prompt}\"\n\n"
         "The first image is the original. The second is the inpainted result.\n"
@@ -30,22 +26,24 @@ def evaluate(original_image_path: str, result_image_path: str, prompt: str) -> d
         "2. aesthetic_score: composition, color harmony, visual appeal\n"
         'Return JSON: {"quality_score": X.X, "aesthetic_score": X.X, "feedback": "1-2 sentences"}'
     )
-    response = openai_client.chat.completions.create(
+    response = poe_client.responses.create(
         model="gpt-4o",
-        messages=[
-            {"role": "system", "content": system},
+        instructions=(
+            "You are an expert image quality evaluator. "
+            "Return ONLY a JSON object — no markdown, no explanation."
+        ),
+        input=[
             {
                 "role": "user",
                 "content": [
-                    {"type": "image_url", "image_url": {"url": _encode_image(original_image_path)}},
-                    {"type": "image_url", "image_url": {"url": _encode_image(result_image_path)}},
-                    {"type": "text", "text": user_text},
+                    {"type": "input_image", "image_url": _encode_image(original_image_path)},
+                    {"type": "input_image", "image_url": _encode_image(result_image_path)},
+                    {"type": "input_text", "text": user_text},
                 ],
-            },
+            }
         ],
-        max_tokens=300,
     )
-    raw = response.choices[0].message.content
+    raw = response.output_text
     try:
         return json.loads(raw)
     except (json.JSONDecodeError, ValueError):

@@ -5,13 +5,13 @@ from unittest.mock import patch, MagicMock
 
 def test_evaluate_returns_expected_keys(test_image):
     mock_response = MagicMock()
-    mock_response.choices[0].message.content = json.dumps({
+    mock_response.output_text = json.dumps({
         "quality_score": 8.5,
         "aesthetic_score": 7.9,
         "feedback": "The sunset blends well with the scene.",
     })
 
-    with patch("modules.evaluator.openai_client.chat.completions.create", return_value=mock_response):
+    with patch("modules.evaluator.poe_client.responses.create", return_value=mock_response):
         from modules.evaluator import evaluate
         result = evaluate(test_image, test_image, "add a sunset")
 
@@ -24,9 +24,9 @@ def test_evaluate_returns_expected_keys(test_image):
 
 def test_evaluate_handles_invalid_json(test_image):
     mock_response = MagicMock()
-    mock_response.choices[0].message.content = "I cannot evaluate this."
+    mock_response.output_text = "I cannot evaluate this."
 
-    with patch("modules.evaluator.openai_client.chat.completions.create", return_value=mock_response):
+    with patch("modules.evaluator.poe_client.responses.create", return_value=mock_response):
         from modules.evaluator import evaluate
         result = evaluate(test_image, test_image, "add a sunset")
 
