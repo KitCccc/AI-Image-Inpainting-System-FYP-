@@ -43,6 +43,17 @@ def _image_url(path):
         return path
 
 
+def _parse_suggestions(value):
+    """Safely parse the suggestions field — always returns a list."""
+    if not value:
+        return []
+    try:
+        result = json.loads(value)
+        return result if isinstance(result, list) else []
+    except (json.JSONDecodeError, ValueError):
+        return []
+
+
 # ---------------------------------------------------------------------------
 # Session routes
 # ---------------------------------------------------------------------------
@@ -81,7 +92,7 @@ def get_history(session_id: str, db: DBSession = Depends(get_db)):
             "created_at": it.created_at.isoformat(),
             "user_prompt": it.user_prompt,
             "refined_prompt": it.refined_prompt,
-            "suggestions": json.loads(it.suggestions) if it.suggestions else [],
+            "suggestions": _parse_suggestions(it.suggestions),
             "result_image_url": _image_url(it.result_image_path),
             "quality_score": it.quality_score,
             "aesthetic_score": it.aesthetic_score,
@@ -194,7 +205,7 @@ async def generate(
         session_id=session_id,
         user_prompt=user_prompt,
         refined_prompt=refined_prompt,
-        suggestions=context,
+        suggestions=json.dumps([]),
         mask_image_path=mask_path,
         reference_image_path=reference_image_path,
         result_image_path=result_path,

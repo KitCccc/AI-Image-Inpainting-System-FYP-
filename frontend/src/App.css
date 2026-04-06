@@ -76,3 +76,10 @@ button:disabled { background: #aaa; cursor: not-allowed; }
 .result-panel.empty { justify-content: center; align-items: center; color: #aaa; }
 
 label { font-size: 0.85rem; font-weight: 500; color: #444; }
+
+.download-btn {
+  display: inline-block; text-align: center; width: 100%;
+  padding: 7px 14px; border-radius: 4px; font-size: 0.9rem;
+  background: #6c757d; color: white; text-decoration: none;
+}
+.download-btn:hover { background: #5a6268; }

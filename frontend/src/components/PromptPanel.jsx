@@ -2,7 +2,7 @@ export default function PromptPanel({
   userPrompt, onUserPromptChange,
   refinedPrompt, suggestions,
   onRefine, onGenerate,
-  isRefining, isGenerating,
+  isRefining, isGenerating, elapsed,
   referenceFile, onReferenceFileChange,
 }) {
   return (
@@ -47,7 +47,7 @@ export default function PromptPanel({
         onClick={onGenerate}
         disabled={!userPrompt || isGenerating}
       >
-        {isGenerating ? 'Generating...' : 'Generate ▶'}
+        {isGenerating ? `Generating... (${elapsed}s)` : 'Generate ▶'}
       </button>
     </div>
   )

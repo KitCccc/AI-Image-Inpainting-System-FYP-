@@ -14,7 +14,12 @@ export default function ResultPanel({ current, history, onSelectIteration }) {
       <h3>Result</h3>
 
       {display?.result_image_url && (
-        <img src={display.result_image_url} alt="Inpainting result" className="result-img" />
+        <>
+          <img src={display.result_image_url} alt="Inpainting result" className="result-img" />
+          <a href={display.result_image_url} download="inpainting_result.png" className="download-btn">
+            ↓ Download
+          </a>
+        </>
       )}
 
       {display?.quality_score != null ? (

@@ -1,5 +1,5 @@
-import { useState, useCallback } from 'react'
-import { createSession, analyzeImage, refinePrompt, generateInpainting, getHistory } from './api'
+import { useState, useEffect } from 'react'
+import { createSession, analyzeImage, refinePrompt, generateInpainting, evaluateIteration, getHistory } from './api'
 import CanvasMask from './components/CanvasMask'
 import PromptPanel from './components/PromptPanel'
 import ResultPanel from './components/ResultPanel'
@@ -23,7 +23,16 @@ export default function App() {
 
   const [isRefining, setIsRefining] = useState(false)
   const [isGenerating, setIsGenerating] = useState(false)
+  const [elapsed, setElapsed] = useState(0)
   const [error, setError] = useState(null)
+
+  // Count elapsed seconds while generating
+  useEffect(() => {
+    if (!isGenerating) { setElapsed(0); return }
+    const start = Date.now()
+    const id = setInterval(() => setElapsed(Math.floor((Date.now() - start) / 1000)), 1000)
+    return () => clearInterval(id)
+  }, [isGenerating])
 
   const handleImageUpload = async (e) => {
     const file = e.target.files[0]
@@ -75,6 +84,19 @@ export default function App() {
         referenceFile,
       })
       setCurrent(result)
+
+      // Auto-evaluate and update scores when done
+      try {
+        const evalResult = await evaluateIteration(sessionId, result.iteration_id)
+        setCurrent(prev =>
+          prev?.iteration_id === result.iteration_id
+            ? { ...prev, quality_score: evalResult.quality_score, aesthetic_score: evalResult.aesthetic_score, evaluation_feedback: evalResult.feedback }
+            : prev
+        )
+      } catch {
+        // evaluation failure is non-fatal — scores stay null
+      }
+
       const hist = await getHistory(sessionId)
       setHistory(hist)
     } catch (err) {
@@ -112,7 +134,7 @@ export default function App() {
               <CanvasMask
                 imageUrl={imageUrl}
                 brushSize={brushSize}
-                onMaskReady={setGetMaskBlob}
+                onMaskReady={(fn) => setGetMaskBlob(() => fn)}
               />
               <div className="brush-control">
                 <label>Brush size: {brushSize}px</label>
@@ -135,6 +157,7 @@ export default function App() {
           onGenerate={handleGenerate}
           isRefining={isRefining}
           isGenerating={isGenerating}
+          elapsed={elapsed}
           referenceFile={referenceFile}
           onReferenceFileChange={setReferenceFile}
         />
