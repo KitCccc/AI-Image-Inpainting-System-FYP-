@@ -1,5 +1,6 @@
 import base64
 import json
+import re
 import openai
 
 from config import POE_API_KEY
@@ -11,6 +12,14 @@ def _encode_image(image_path: str) -> str:
     with open(image_path, "rb") as f:
         data = base64.b64encode(f.read()).decode("utf-8")
     return f"data:image/png;base64,{data}"
+
+
+def _strip_json_markdown(text: str) -> str:
+    text = text.strip()
+    if text.startswith("```"):
+        text = re.sub(r"^```[a-z]*\n?", "", text)
+        text = re.sub(r"\n?```$", "", text)
+    return text.strip()
 
 
 def evaluate(original_image_path: str, result_image_path: str, prompt: str) -> dict:
@@ -28,11 +37,14 @@ def evaluate(original_image_path: str, result_image_path: str, prompt: str) -> d
     )
     response = poe_client.responses.create(
         model="gpt-4o",
-        instructions=(
-            "You are an expert image quality evaluator. "
-            "Return ONLY a JSON object — no markdown, no explanation."
-        ),
         input=[
+            {
+                "role": "system",
+                "content": (
+                    "You are an expert image quality evaluator. "
+                    "Return ONLY a JSON object — no markdown, no explanation."
+                ),
+            },
             {
                 "role": "user",
                 "content": [
@@ -40,10 +52,10 @@ def evaluate(original_image_path: str, result_image_path: str, prompt: str) -> d
                     {"type": "input_image", "image_url": _encode_image(result_image_path)},
                     {"type": "input_text", "text": user_text},
                 ],
-            }
+            },
         ],
     )
-    raw = response.output_text
+    raw = _strip_json_markdown(response.output_text or "")
     try:
         return json.loads(raw)
     except (json.JSONDecodeError, ValueError):

@@ -1,5 +1,6 @@
 import base64
 import json
+import re
 import openai
 
 from config import POE_API_KEY
@@ -12,6 +13,17 @@ def _encode_image(image_path: str) -> str:
     with open(image_path, "rb") as f:
         data = base64.b64encode(f.read()).decode("utf-8")
     return f"data:image/png;base64,{data}"
+
+
+def _strip_json_markdown(text: str) -> str:
+    """Remove ```json ... ``` or ``` ... ``` wrappers that GPT-4o sometimes adds."""
+    text = text.strip()
+    if text.startswith("```"):
+        # Remove opening fence (with optional language tag)
+        text = re.sub(r"^```[a-z]*\n?", "", text)
+        # Remove closing fence
+        text = re.sub(r"\n?```$", "", text)
+    return text.strip()
 
 
 def analyze_image(image_path: str) -> str:
@@ -59,11 +71,14 @@ def refine_prompt(image_path: str, user_prompt: str, context: str) -> dict:
     )
     response = poe_client.responses.create(
         model="gpt-4o",
-        instructions=(
-            "You are an expert at writing text-to-image inpainting prompts. "
-            "Return ONLY a JSON object — no markdown, no explanation."
-        ),
         input=[
+            {
+                "role": "system",
+                "content": (
+                    "You are an expert at writing text-to-image inpainting prompts. "
+                    "Return ONLY a JSON object — no markdown, no explanation."
+                ),
+            },
             {
                 "role": "user",
                 "content": [
@@ -73,10 +88,10 @@ def refine_prompt(image_path: str, user_prompt: str, context: str) -> dict:
                     },
                     {"type": "input_text", "text": user_message},
                 ],
-            }
+            },
         ],
     )
-    raw = response.output_text
+    raw = _strip_json_markdown(response.output_text or "")
     try:
         return json.loads(raw)
     except (json.JSONDecodeError, ValueError):
