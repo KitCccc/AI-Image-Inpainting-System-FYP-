@@ -3,16 +3,21 @@ import pytest
 from unittest.mock import patch, MagicMock
 
 
-def test_analyze_image_returns_context_string(test_image):
+def test_analyze_image_returns_dict(test_image):
     mock_response = MagicMock()
-    mock_response.output_text = "A red background with uniform color."
+    mock_response.output_text = json.dumps({
+        "context": "A red background with uniform color.",
+        "suggestions": ["Add a gradient background", "Introduce a product element"],
+    })
 
     with patch("modules.llm.poe_client.responses.create", return_value=mock_response):
         from modules.llm import analyze_image
         result = analyze_image(test_image)
 
-    assert isinstance(result, str)
-    assert len(result) > 0
+    assert isinstance(result, dict)
+    assert "context" in result
+    assert "suggestions" in result
+    assert isinstance(result["suggestions"], list)
 
 
 def test_analyze_image_encodes_image_as_base64(test_image):

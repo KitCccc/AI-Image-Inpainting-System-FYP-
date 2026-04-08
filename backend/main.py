@@ -2,19 +2,29 @@ import json
 import os
 from datetime import datetime
 
-from fastapi import FastAPI, Depends, HTTPException, UploadFile, File, Form
+import openai
+from fastapi import FastAPI, Depends, HTTPException, Request, UploadFile, File, Form
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
-from pydantic import BaseModel
 from sqlalchemy.orm import Session as DBSession
 
 from config import UPLOAD_DIR
 from db import Session, Iteration, get_db, init_db
-from modules.llm import analyze_image, refine_prompt
-from modules.inpainting import generate as inpainting_generate
+from modules.llm import analyze_image, refine_prompt, refine_text_to_image_prompt
+from modules.inpainting import generate as inpainting_generate, generate_from_text
 from modules.evaluator import evaluate
 
 app = FastAPI(title="LLM Inpainting API")
+
+
+@app.exception_handler(openai.RateLimitError)
+async def rate_limit_handler(request: Request, exc: openai.RateLimitError):
+    return JSONResponse(
+        status_code=429,
+        content={"detail": "API quota exhausted — please wait a moment and try again."},
+    )
+
 
 app.add_middleware(
     CORSMiddleware,
@@ -41,6 +51,16 @@ def _image_url(path):
     except ValueError:
         # Path on a different drive (Windows); return raw path
         return path
+
+
+_ASPECT_KW = "[Keep the Aspect Ratio unchange]"
+
+
+def _inject_aspect_kw(prompt: str) -> str:
+    """Append the aspect-ratio keyword if not already present."""
+    if "Keep the Aspect Ratio" not in prompt:
+        return prompt.rstrip(" ,") + f", {_ASPECT_KW}"
+    return prompt
 
 
 def _parse_suggestions(value):
@@ -132,32 +152,57 @@ async def analyze(
     session.original_image_path = image_path
     db.commit()
 
-    context = analyze_image(image_path)
-    return {"session_id": session_id, "context": context}
-
-
-class RefineRequest(BaseModel):
-    user_prompt: str
-    context: str = ""
+    analysis = analyze_image(image_path)
+    return {
+        "session_id": session_id,
+        "context": analysis.get("context", ""),
+        "suggestions": analysis.get("suggestions", []),
+    }
 
 
 @app.post("/api/sessions/{session_id}/refine")
-def refine(
+async def refine(
     session_id: str,
-    body: RefineRequest,
+    user_prompt: str = Form(...),
+    context: str = Form(""),
+    masked_image: UploadFile = File(None),
+    reference_images: list[UploadFile] = File(default=[]),
     db: DBSession = Depends(get_db),
 ):
     session = db.query(Session).filter(Session.id == session_id).first()
     if not session or not session.original_image_path:
         raise HTTPException(status_code=404, detail="Session not found or image not uploaded")
 
+    session_dir = os.path.join(UPLOAD_DIR, session_id)
+
+    masked_image_path = None
+    if masked_image is not None:
+        masked_contents = await masked_image.read()
+        if masked_contents:
+            os.makedirs(session_dir, exist_ok=True)
+            masked_image_path = os.path.join(session_dir, "masked_region.png")
+            with open(masked_image_path, "wb") as f:
+                f.write(masked_contents)
+
+    reference_image_paths = []
+    for i, ref_img in enumerate(reference_images[:3]):
+        ref_contents = await ref_img.read()
+        if ref_contents:
+            os.makedirs(session_dir, exist_ok=True)
+            ref_path = os.path.join(session_dir, f"refine_ref_{i}.png")
+            with open(ref_path, "wb") as f:
+                f.write(ref_contents)
+            reference_image_paths.append(ref_path)
+
     result = refine_prompt(
         session.original_image_path,
-        body.user_prompt,
-        body.context,
+        _inject_aspect_kw(user_prompt),
+        context,
+        masked_image_path,
+        reference_image_paths or None,
     )
     return {
-        "refined_prompt": result.get("refined_prompt", body.user_prompt),
+        "refined_prompt": result.get("refined_prompt", user_prompt),
         "suggestions": result.get("suggestions", []),
     }
 
@@ -169,7 +214,8 @@ async def generate(
     user_prompt: str = Form(...),
     context: str = Form(""),
     mask_image: UploadFile = File(...),
-    reference_image: UploadFile = File(None),
+    reference_images: list[UploadFile] = File(default=[]),
+    model: str = Form("nano-banana-2"),
     db: DBSession = Depends(get_db),
 ):
     session = db.query(Session).filter(Session.id == session_id).first()
@@ -185,20 +231,22 @@ async def generate(
     with open(mask_path, "wb") as f:
         f.write(mask_contents)
 
-    reference_image_path = None
-    if reference_image is not None:
-        ref_contents = await reference_image.read()
+    reference_image_paths = []
+    for i, ref_img in enumerate(reference_images[:3]):
+        ref_contents = await ref_img.read()
         if ref_contents:
-            reference_image_path = os.path.join(session_dir, f"ref_{timestamp}.png")
-            with open(reference_image_path, "wb") as f:
+            ref_path = os.path.join(session_dir, f"ref_{timestamp}_{i}.png")
+            with open(ref_path, "wb") as f:
                 f.write(ref_contents)
+            reference_image_paths.append(ref_path)
 
     result_path = inpainting_generate(
         session.original_image_path,
         mask_path,
-        refined_prompt,
-        reference_image_path,
+        _inject_aspect_kw(refined_prompt),
+        reference_image_paths or None,
         session_dir,
+        model,
     )
 
     iteration = Iteration(
@@ -207,7 +255,7 @@ async def generate(
         refined_prompt=refined_prompt,
         suggestions=json.dumps([]),
         mask_image_path=mask_path,
-        reference_image_path=reference_image_path,
+        reference_image_path=json.dumps(reference_image_paths) if reference_image_paths else None,
         result_image_path=result_path,
         quality_score=None,
         aesthetic_score=None,
@@ -265,3 +313,55 @@ def evaluate_iteration(
         "aesthetic_score": iteration.aesthetic_score,
         "feedback": iteration.evaluation_feedback,
     }
+
+
+# ---------------------------------------------------------------------------
+# Text-to-image routes
+# ---------------------------------------------------------------------------
+
+@app.post("/api/refine-text-prompt")
+async def refine_text_prompt(
+    user_prompt: str = Form(...),
+    reference_images: list[UploadFile] = File(default=[]),
+):
+    timestamp = datetime.utcnow().strftime("%Y%m%d%H%M%S%f")
+    t2i_refine_dir = os.path.join(UPLOAD_DIR, "t2i_refine", timestamp)
+
+    reference_image_paths = []
+    for i, ref_img in enumerate(reference_images[:3]):
+        ref_contents = await ref_img.read()
+        if ref_contents:
+            os.makedirs(t2i_refine_dir, exist_ok=True)
+            ref_path = os.path.join(t2i_refine_dir, f"reference_{i}.png")
+            with open(ref_path, "wb") as f:
+                f.write(ref_contents)
+            reference_image_paths.append(ref_path)
+
+    result = refine_text_to_image_prompt(_inject_aspect_kw(user_prompt), reference_image_paths or None)
+    return {
+        "refined_prompt": result.get("refined_prompt", user_prompt),
+        "suggestions": result.get("suggestions", []),
+    }
+
+
+@app.post("/api/text-to-image")
+async def text_to_image(
+    prompt: str = Form(...),
+    reference_images: list[UploadFile] = File(default=[]),
+    model: str = Form("nano-banana-2"),
+):
+    timestamp = datetime.utcnow().strftime("%Y%m%d%H%M%S%f")
+    t2i_dir = os.path.join(UPLOAD_DIR, "t2i", timestamp)
+    os.makedirs(t2i_dir, exist_ok=True)
+
+    reference_image_paths = []
+    for i, ref_img in enumerate(reference_images[:3]):
+        ref_contents = await ref_img.read()
+        if ref_contents:
+            ref_path = os.path.join(t2i_dir, f"reference_{i}.png")
+            with open(ref_path, "wb") as f:
+                f.write(ref_contents)
+            reference_image_paths.append(ref_path)
+
+    result_path = generate_from_text(_inject_aspect_kw(prompt), reference_image_paths or None, t2i_dir, model)
+    return {"result_image_url": _image_url(result_path)}

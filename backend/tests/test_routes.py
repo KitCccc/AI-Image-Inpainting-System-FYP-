@@ -66,7 +66,7 @@ def test_analyze_creates_session_context(test_image):
     session_resp = client.post("/api/sessions")
     sid = session_resp.json()["session_id"]
 
-    with patch("main.analyze_image", return_value="A red test image."):
+    with patch("main.analyze_image", return_value={"context": "A red test image.", "suggestions": []}):
         with open(test_image, "rb") as f:
             response = client.post(
                 f"/api/sessions/{sid}/analyze",
@@ -83,7 +83,7 @@ def test_refine_returns_refined_prompt(test_image):
     session_resp = client.post("/api/sessions")
     sid = session_resp.json()["session_id"]
 
-    with patch("main.analyze_image", return_value="A red image."):
+    with patch("main.analyze_image", return_value={"context": "A red image.", "suggestions": []}):
         with open(test_image, "rb") as f:
             client.post(
                 f"/api/sessions/{sid}/analyze",
@@ -96,7 +96,7 @@ def test_refine_returns_refined_prompt(test_image):
     }):
         response = client.post(
             f"/api/sessions/{sid}/refine",
-            json={"user_prompt": "add a sunset"},
+            data={"user_prompt": "add a sunset"},
         )
 
     assert response.status_code == 200
@@ -109,7 +109,7 @@ def test_generate_creates_iteration(test_image, test_mask):
     session_resp = client.post("/api/sessions")
     sid = session_resp.json()["session_id"]
 
-    with patch("main.analyze_image", return_value="A red image."):
+    with patch("main.analyze_image", return_value={"context": "A red image.", "suggestions": []}):
         with open(test_image, "rb") as f:
             client.post(
                 f"/api/sessions/{sid}/analyze",
