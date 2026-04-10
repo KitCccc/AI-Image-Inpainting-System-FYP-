@@ -1,0 +1,276 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Project Summary – AI Image Inpainting System</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+
+  body {
+    font-family: 'Segoe UI', Arial, sans-serif;
+    font-size: 10.5pt;
+    color: #1a1a2e;
+    background: #fff;
+    padding: 18mm 18mm 14mm 18mm;
+    max-width: 210mm;
+    margin: 0 auto;
+  }
+
+  /* ── Header ── */
+  header {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-end;
+    border-bottom: 2.5px solid #3b5bdb;
+    padding-bottom: 8px;
+    margin-bottom: 14px;
+  }
+  header h1 {
+    font-size: 17pt;
+    font-weight: 700;
+    color: #3b5bdb;
+    line-height: 1.15;
+  }
+  header .meta {
+    text-align: right;
+    font-size: 8.5pt;
+    color: #555;
+    line-height: 1.6;
+  }
+
+  /* ── Section titles ── */
+  h2 {
+    font-size: 9pt;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+    color: #3b5bdb;
+    margin-bottom: 5px;
+    margin-top: 13px;
+    border-left: 3px solid #3b5bdb;
+    padding-left: 6px;
+  }
+
+  p { line-height: 1.55; margin-bottom: 4px; }
+
+  /* ── Two-column grid ── */
+  .grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 0 20px;
+  }
+  .grid .col { }
+
+  /* ── Feature list ── */
+  ul {
+    padding-left: 14px;
+    line-height: 1.65;
+  }
+  ul li { margin-bottom: 1px; }
+
+  /* ── Tech stack pills ── */
+  .tags {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 5px;
+    margin-top: 4px;
+  }
+  .tag {
+    background: #e8edff;
+    color: #2947b8;
+    border: 1px solid #c0caff;
+    border-radius: 4px;
+    padding: 2px 8px;
+    font-size: 8.5pt;
+    font-weight: 600;
+  }
+
+  /* ── Workflow steps ── */
+  .steps {
+    display: flex;
+    gap: 6px;
+    align-items: flex-start;
+    margin-top: 5px;
+  }
+  .step {
+    flex: 1;
+    background: #f4f6ff;
+    border: 1px solid #d0d9ff;
+    border-radius: 6px;
+    padding: 6px 8px;
+    text-align: center;
+    font-size: 8.5pt;
+    line-height: 1.4;
+  }
+  .step .num {
+    display: block;
+    font-size: 12pt;
+    font-weight: 700;
+    color: #3b5bdb;
+    line-height: 1.1;
+    margin-bottom: 3px;
+  }
+  .arrow {
+    font-size: 14pt;
+    color: #aaa;
+    padding-top: 10px;
+    flex-shrink: 0;
+  }
+
+  /* ── Architecture table ── */
+  table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 9pt;
+    margin-top: 5px;
+  }
+  th {
+    background: #3b5bdb;
+    color: #fff;
+    padding: 4px 8px;
+    text-align: left;
+    font-weight: 600;
+  }
+  td { padding: 3.5px 8px; border-bottom: 1px solid #e8eaf0; }
+  tr:last-child td { border-bottom: none; }
+  tr:nth-child(even) td { background: #f7f8ff; }
+
+  /* ── Footer ── */
+  footer {
+    margin-top: 14px;
+    border-top: 1px solid #dde0f5;
+    padding-top: 6px;
+    font-size: 8pt;
+    color: #888;
+    display: flex;
+    justify-content: space-between;
+  }
+
+  @media print {
+    body { padding: 12mm 15mm 10mm 15mm; }
+    @page { size: A4; margin: 0; }
+  }
+</style>
+</head>
+<body>
+
+<!-- ══ HEADER ══ -->
+<header>
+  <div>
+    <h1>AI Image Inpainting System</h1>
+    <div style="font-size:9.5pt;color:#444;margin-top:3px;">
+      LLM-Assisted Creative Image Editing via Poe API
+    </div>
+  </div>
+  <div class="meta">
+    Final Year Project<br>
+    Hong Kong Polytechnic University<br>
+    2024–2025
+  </div>
+</header>
+
+<!-- ══ OVERVIEW ══ -->
+<h2>Project Overview</h2>
+<p>
+  This system enables users to intelligently edit photos using natural language prompts.
+  GPT-4o analyses the uploaded image and refines the user's intent into a high-quality
+  generation prompt, which is then executed by a selection of state-of-the-art image
+  generation models. The result can be iteratively improved through an in-browser
+  masking tool and AI-powered evaluation feedback.
+</p>
+
+<!-- ══ TWO COLUMNS ══ -->
+<div class="grid" style="margin-top:2px;">
+
+  <div class="col">
+
+    <!-- KEY FEATURES -->
+    <h2>Key Features</h2>
+    <ul>
+      <li>Freehand mask drawing with adjustable brush (up to 200 px)</li>
+      <li>GPT-4o image analysis with context-aware AI suggestions</li>
+      <li>Forced product hero-shot suggestion for commercial photos</li>
+      <li>Prompt refinement with locked <code>[bracket]</code> keywords</li>
+      <li>Multiple generation model selection per request</li>
+      <li>Optional reference image upload for style guidance</li>
+      <li>Automatic aspect-ratio preservation keyword injection</li>
+      <li>Quality &amp; aesthetic scoring (0–10) after generation</li>
+      <li>Iterative editing: use any result as the next input</li>
+      <li>Text-to-Image mode with same refinement pipeline</li>
+      <li>Full-screen image lightbox with zoom &amp; pan</li>
+      <li>Session history with per-iteration thumbnail strip</li>
+    </ul>
+
+    <!-- TECH STACK -->
+    <h2>Technology Stack</h2>
+    <div class="tags">
+      <span class="tag">Python 3.11</span>
+      <span class="tag">FastAPI</span>
+      <span class="tag">SQLAlchemy</span>
+      <span class="tag">SQLite</span>
+      <span class="tag">React 18</span>
+      <span class="tag">Vite</span>
+      <span class="tag">Tailwind CSS v4</span>
+      <span class="tag">GPT-4o</span>
+      <span class="tag">Nano-Banana 2</span>
+      <span class="tag">Nano-Banana Pro</span>
+      <span class="tag">Grok Imagine</span>
+      <span class="tag">Poe API</span>
+    </div>
+
+  </div>
+
+  <div class="col">
+
+    <!-- SYSTEM ARCHITECTURE -->
+    <h2>System Architecture</h2>
+    <table>
+      <tr><th>Layer</th><th>Responsibility</th></tr>
+      <tr><td><strong>Frontend</strong></td><td>React SPA — canvas masking, prompt UI, result viewer</td></tr>
+      <tr><td><strong>API (FastAPI)</strong></td><td>Session &amp; iteration management, file handling, routing</td></tr>
+      <tr><td><strong>LLM Module</strong></td><td>GPT-4o image analysis &amp; prompt refinement</td></tr>
+      <tr><td><strong>Inpainting Module</strong></td><td>Multi-model image generation via Poe API</td></tr>
+      <tr><td><strong>Evaluator Module</strong></td><td>GPT-4o quality &amp; aesthetic scoring</td></tr>
+      <tr><td><strong>Database</strong></td><td>SQLite — sessions, iterations, scores, file paths</td></tr>
+    </table>
+
+    <!-- SUPPORTED MODELS -->
+    <h2>Supported Generation Models</h2>
+    <table>
+      <tr><th>Model</th><th>Mode</th></tr>
+      <tr><td>Nano-Banana 2</td><td>Multimodal inpainting (image + mask + refs)</td></tr>
+      <tr><td>Nano-Banana Pro</td><td>Multimodal inpainting (image + mask + refs)</td></tr>
+      <tr><td>nano-banana</td><td>Multimodal inpainting (image + mask + refs)</td></tr>
+      <tr><td>Grok Imagine</td><td>Multimodal inpainting (image + mask + refs)</td></tr>
+    </table>
+
+  </div>
+</div>
+
+<!-- ══ WORKFLOW ══ -->
+<h2>User Workflow</h2>
+<div class="steps">
+  <div class="step"><span class="num">1</span>Upload<br>Image</div>
+  <div class="arrow">›</div>
+  <div class="step"><span class="num">2</span>AI<br>Analysis</div>
+  <div class="arrow">›</div>
+  <div class="step"><span class="num">3</span>Draw<br>Mask</div>
+  <div class="arrow">›</div>
+  <div class="step"><span class="num">4</span>Enter<br>Prompt</div>
+  <div class="arrow">›</div>
+  <div class="step"><span class="num">5</span>Refine<br>Prompt</div>
+  <div class="arrow">›</div>
+  <div class="step"><span class="num">6</span>Generate<br>Result</div>
+  <div class="arrow">›</div>
+  <div class="step"><span class="num">7</span>Evaluate<br>&amp; Iterate</div>
+</div>
+
+<!-- ══ FOOTER ══ -->
+<footer>
+  <span>Backend: http://localhost:8000 &nbsp;|&nbsp; Frontend: http://localhost:5173</span>
+  <span>Poe API &nbsp;·&nbsp; OpenAI SDK (base_url override) &nbsp;·&nbsp; GPT-4o + Nano-Banana 2 / Pro / Grok</span>
+</footer>
+
+</body>
+</html>

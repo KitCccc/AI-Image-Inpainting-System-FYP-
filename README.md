@@ -1,6 +1,6 @@
 # AI Image Inpainting System
 
-LLM-assisted inpainting powered by GPT-4o (prompt refinement) and Nano-Banana 2 (image generation), via the Poe API.
+LLM-assisted inpainting powered by GPT-4o (prompt refinement) and multiple generation models — Nano-Banana 2, Nano-Banana Pro, nano-banana, and Grok Imagine — via the Poe API.
 
 ---
 

@@ -60,12 +60,10 @@ poe_client = openai.OpenAI(api_key=POE_API_KEY, base_url="https://api.poe.com/v1
 
 | Constant | Members | Behaviour |
 |---|---|---|
-| `STRING_INPUT_MODELS` | `nano-banana` | Text-only T2I; plain string `input=` to `responses.create` |
-| `GROK_MODELS` | `grok-imagine-image` | Text-only T2I; uses `chat.completions.create` |
-| `T2I_ONLY_MODELS` | both of the above | Inpainting redirects to `generate_from_text()` with no image refs |
+| `GROK_MODELS` | `grok-imagine-image` | Uses `chat.completions.create` with `image_url` format |
 | `NB2_ONLY_MODELS` | `nano-banana-2` | Only model that accepts the `: 1.2` attention-weight syntax |
 
-`nano-banana-2` and `nano-banana-pro` both use the multimodal `responses.create` path (original image + mask + optional references). `_strip_nb2_syntax()` removes `: 1.2` from prompts before sending to any model not in `NB2_ONLY_MODELS`.
+All four models accept image input. nano-banana-2/pro/nano-banana use `responses.create` with `input_image` content type (full multimodal: original + mask + refs). Grok uses `chat.completions.create` with `image_url` content type but **accepts at most one image** — inpainting passes only the original image; T2I passes only the first reference image. `_strip_nb2_syntax()` removes `: 1.2` from prompts before sending to any model not in `NB2_ONLY_MODELS`.
 
 **Prompt mechanics:**
 - `[brackets]` in a user prompt are extracted by `_extract_required_keywords()` and injected into the GPT system instruction, forcing verbatim inclusion in the refined prompt.
